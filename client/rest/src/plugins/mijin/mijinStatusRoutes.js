@@ -269,17 +269,28 @@ export default {
 			}));
 			database.disk = await estimateDatabaseDisk(Number(database.height));
 
+			// an API node without the syncsource extension (ApiDualMode false) closes the connection on chain statistics,
+			// but the finalization extension still gives the finalized height
 			let node = null;
 			let nodeError;
+			let chainError;
+			const chainInfo = await fetchAndParse(PacketType.chainStatistics, chainInfoCodec).catch(error => {
+				chainError = error;
+				return null;
+			});
 			try {
-				const chainInfo = await fetchAndParse(PacketType.chainStatistics, chainInfoCodec);
 				const nodeFinalizedBlock = await fetchAndParse(PacketType.finalizationStatistics, finalizedBlockCodec);
 				node = {
-					height: chainInfo.height.toString(),
-					finalizedHeight: nodeFinalizedBlock.height.toString()
+					height: chainInfo ? chainInfo.height.toString() : null,
+					finalizedHeight: nodeFinalizedBlock.height.toString(),
+					...(chainInfo ? {} : {
+						heightError: 'the node does not give its chain height (an API node without the syncsource extension): '
+							+ `${chainError.message || chainError}`
+					})
 				};
 			} catch (error) {
-				nodeError = `cannot get the chain statistics of the node: ${error.message || error}`;
+				const reason = chainError || error;
+				nodeError = `cannot get the chain statistics of the node: ${reason.message || reason}`;
 			}
 
 			// the node answers only to its trusted hosts, so it may refuse
@@ -308,7 +319,7 @@ export default {
 
 			const behind = node
 				? {
-					height: Number(BigInt(node.height) - BigInt(database.height)),
+					height: null === node.height ? null : Number(BigInt(node.height) - BigInt(database.height)),
 					finalizedHeight: Number(BigInt(node.finalizedHeight) - BigInt(database.finalizedHeight))
 				}
 				: null;

@@ -293,6 +293,23 @@ describe('mijin status routes', () => {
 			expect(response.comparisons).to.deep.equal([]);
 		});
 
+		it('compares the finalized height with a node that does not give its chain height', async () => {
+			// Arrange: an API node without the syncsource extension (ApiDualMode false) closes the connection on chain statistics
+			const { 5: chainStatistics, ...packets } = createPackets(2568, 2552, nodeCounters);
+
+			// Act:
+			const response = await executeRoute('/mijin/storage', createDb(2566, 2552, databaseCounts), createServices(packets));
+
+			// Assert:
+			expect(chainStatistics).to.not.equal(undefined);
+			expect(response.node.height).to.equal(null);
+			expect(response.node.finalizedHeight).to.equal('2552');
+			expect(response.node.heightError).to.contain('syncsource');
+			expect(response.nodeError).to.equal(undefined);
+			expect(response.behind).to.deep.equal({ height: null, finalizedHeight: 0 });
+			expect(response.comparisons.every(comparison => comparison.match)).to.equal(true);
+		});
+
 		it('returns the database when the node cannot be reached', async () => {
 			// Act:
 			const response = await executeRoute(
